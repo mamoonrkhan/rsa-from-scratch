@@ -87,6 +87,44 @@ class CalculatorMatchesPython(unittest.TestCase):
                    for blocks, k in zip(locked, [priv, big_priv] * len(texts))])
         self.assertEqual(back, [t for t in texts for _ in range(2)])
 
+    def test_keypad_calculator(self):
+        def phi(n):
+            result, m, d = n, n, 2
+            while d * d <= m:
+                if m % d == 0:
+                    while m % d == 0:
+                        m //= d
+                    result -= result // d
+                d += 1
+            if m > 1:
+                result -= result // m
+            return result
+
+        cases = {
+            "2 + 3 × 4": 14, "(2 + 3) × 4": 20, "-2 ^ 2": -4, "2 ^ 3 ^ 2": 512, "17 ÷ 5": 3, "-7 mod 5": 3,
+            "65 ^ 17 mod 3233": 2790, "2790 ^ 2753 mod 3233": 65, "3 ^ -1 mod 7": 5, "gcd(3120, 17)": 1,
+            "gcd(12, 18, 24)": 6, "lcm(4, 6)": 12, "inv(17, 3120)": 2753, "φ(3233)": 3120, "ans × 2": 200,
+        }
+        reqs = [{"op": "eval", "expr": e, "ans": "100"} for e in cases]
+        for _ in range(150):  # random calculations, checked against Python's own arithmetic
+            a, b, m = rng.getrandbits(rng.choice([8, 64, 512])), rng.getrandbits(rng.choice([8, 64, 512])), rng.getrandbits(256) | 1
+            cases[f"{a} ^ {b} mod {m}"] = pow(a, b, m)
+            cases[f"({a} + {b}) × {m} − {a}"] = (a + b) * m - a
+            cases[f"gcd({a}, {b})"] = math.gcd(a, b)
+            if math.gcd(a, m) == 1:
+                cases[f"inv({a}, {m})"] = pow(a, -1, m)
+            small = rng.randrange(2, 100000)
+            cases[f"φ({small})"] = phi(small)
+            reqs = [{"op": "eval", "expr": e, "ans": "100"} for e in cases]
+        got = js(reqs)
+        for (expr, want), answer in zip(cases.items(), got):
+            self.assertEqual(answer.get("value"), str(want), expr)
+        words = js([{"op": "eval", "expr": e} for e in ["factor(3233)", "factor(360)", "prime?(561)", "prime?(2147483647)"]])
+        self.assertEqual([w["text"] for w in words],
+                         ["3233 = 53 × 61", "360 = 2^3 × 3^2 × 5", "561 is not prime: it divides by 3.", "2147483647 is prime."])
+        errors = js([{"op": "eval", "expr": e} for e in ["5 ÷ 0", "2 +", "inv(4, 6)", "2 ^ 10000000", "foo(3)", "ans + 1"]])
+        self.assertTrue(all("error" in e for e in errors), errors)
+
     def test_bad_input_is_explained(self):
         got = js([{"op": "keys", "p": "60", "q": "53", "e": "17"},
                   {"op": "keys", "p": "61", "q": "53", "e": "3"},

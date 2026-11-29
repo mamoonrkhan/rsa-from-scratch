@@ -8,8 +8,25 @@ const S = (x) => (Array.isArray(x) ? x.map(S) : typeof x === 'bigint' ? x.toStri
 
 let input = '';
 process.stdin.on('data', (d) => { input += d; });
-process.stdin.on('end', () => {
-  const out = JSON.parse(input).map((r) => {
+process.stdin.on('end', async () => {
+  const out = [];
+  for (const r of JSON.parse(input)) {
+    if (r.op === 'eval') {
+      try {
+        const res = await C.evaluateExpr(r.expr, { ans: r.ans === undefined ? null : BigInt(r.ans) });
+        out.push(res.value !== undefined ? { value: res.value.toString(), notes: res.notes } : { text: res.text });
+      } catch (e) {
+        out.push({ error: e.message });
+      }
+      continue;
+    }
+    out.push(answer(r));
+  }
+  process.stdout.write(JSON.stringify(out));
+});
+
+function answer(r) {
+  {
     try {
       switch (r.op) {
         case 'is_prime': return C.isProbablePrime(B(r.n));
@@ -24,6 +41,5 @@ process.stdin.on('end', () => {
     } catch (e) {
       return { error: e.message };
     }
-  });
-  process.stdout.write(JSON.stringify(out));
-});
+  }
+}

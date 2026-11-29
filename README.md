@@ -150,7 +150,12 @@ padding to every message before encrypting.
 ## The calculator
 
 [calculator.html](docs/calculator.html) runs entirely in the browser, using JavaScript's `BigInt` for exact
-arithmetic on numbers of any size. It has four parts:
+arithmetic on numbers of any size. It has:
+
+- **A keypad calculator** for whole numbers of any size: `+ − × ÷`, brackets, `^`, `mod`, `gcd`, `lcm`,
+  `inv` (modular inverse), `φ`, `prime?` and `factor`, plus `ans` and a history. `a ^ b mod n` is worked out by
+  repeated squaring, so `65 ^ 17 mod 3233` (= 2790) is instant even with 600-digit numbers, and anything that
+  would produce an absurdly long number asks you to add `mod n` instead.
 
 1. **Make a key pair** from primes you type in, or from random primes of a chosen size. Random primes are found
    the same way the Python code does it: guess odd numbers and test them with Miller-Rabin. A 2048-bit key takes
@@ -158,8 +163,6 @@ arithmetic on numbers of any size. It has four parts:
 2. **Lock a message** with a public key. Text is turned into numbers using its UTF-8 bytes; if the message is
    too long for one number below *n*, it's split into several.
 3. **Unlock** with the private key.
-4. **Number tools**: *a* mod *n*, gcd, modular inverse, *a<sup>b</sup>* mod *n*, a primality test, and
-   factoring by trial division (which gives up on big numbers, and that's the point).
 
 For a short message, the calculator produces exactly what the Python library does, and
 [tests/test_calculator.py](tests/test_calculator.py) checks that: it runs the calculator's math under Node and

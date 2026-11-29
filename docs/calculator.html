@@ -42,13 +42,70 @@
       <button id="theme-toggle" class="theme-toggle" type="button">☾ Dark</button>
     </div>
     <p class="sub">
-      Make your own keys, then lock and unlock messages. <a href="./">RSA by hand</a> explains each step if you
+      A calculator for the math behind RSA, and a place to make your own keys and lock and unlock messages. <a href="./">RSA by hand</a> explains each step if you
       haven't seen RSA before. Code is on <a href="https://github.com/mamoonrkhan/rsa-from-scratch">GitHub</a>.
     </p>
     <p class="note">
       This is textbook RSA without padding, so it's for learning, not for real secrets. It all runs in your
       browser and nothing you type is sent anywhere.
     </p>
+
+    <h2>Calculator</h2>
+    <p>Whole numbers of any size, plus the number theory RSA uses. Tap the keys or type, then press =.</p>
+    <div class="keypad-calc" id="numcalc">
+      <div class="display">
+        <input id="nc-expr" type="text" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Calculation" placeholder="65 ^ 17 mod 3233">
+        <div id="nc-answer" class="answer" aria-live="polite"></div>
+        <div id="nc-notes" class="note"></div>
+      </div>
+      <div class="keys" role="group" aria-label="Keypad">
+        <button data-key="clear" class="k-fn">C</button>
+        <button data-key="back" class="k-fn" aria-label="Delete">⌫</button>
+        <button data-ins="(">(</button>
+        <button data-ins=")">)</button>
+        <button data-ins=" ÷ " class="k-op">÷</button>
+
+        <button data-ins="7">7</button><button data-ins="8">8</button><button data-ins="9">9</button>
+        <button data-ins=" mod " class="k-op">mod</button>
+        <button data-ins=" × " class="k-op">×</button>
+
+        <button data-ins="4">4</button><button data-ins="5">5</button><button data-ins="6">6</button>
+        <button data-ins=" ^ " class="k-op">x<sup>y</sup></button>
+        <button data-ins=" − " class="k-op">−</button>
+
+        <button data-ins="1">1</button><button data-ins="2">2</button><button data-ins="3">3</button>
+        <button data-ins=", " class="k-op">,</button>
+        <button data-ins=" + " class="k-op">+</button>
+
+        <button data-ins="0">0</button>
+        <button data-ins="ans" class="k-fn">ans</button>
+        <button data-key="equals" class="k-eq">=</button>
+      </div>
+      <div class="fn-keys" role="group" aria-label="Number theory">
+        <button data-ins="gcd(">gcd</button>
+        <button data-ins="lcm(">lcm</button>
+        <button data-ins="inv(">inv</button>
+        <button data-ins="φ(">φ</button>
+        <button data-ins="prime?(">prime?</button>
+        <button data-ins="factor(">factor</button>
+      </div>
+    </div>
+    <details class="howto">
+      <summary>What the keys do</summary>
+      <table>
+        <tr><td><code>a mod n</code></td><td>the remainder when a is divided by n</td><td><code>17 mod 5</code> = 2</td></tr>
+        <tr><td><code>a ^ b</code></td><td>a to the power b. With <code>mod n</code> after it, it's done by repeated squaring, so it's fast even for huge numbers</td><td><code>65 ^ 17 mod 3233</code> = 2790</td></tr>
+        <tr><td><code>a ÷ b</code></td><td>whole-number division (the remainder is shown separately)</td><td><code>17 ÷ 5</code> = 3</td></tr>
+        <tr><td><code>gcd(a, b)</code></td><td>greatest common divisor, by Euclid's algorithm</td><td><code>gcd(3120, 17)</code> = 1</td></tr>
+        <tr><td><code>lcm(a, b)</code></td><td>least common multiple</td><td><code>lcm(4, 6)</code> = 12</td></tr>
+        <tr><td><code>inv(a, n)</code></td><td>the number x with a × x mod n = 1. This is how RSA finds d</td><td><code>inv(17, 3120)</code> = 2753</td></tr>
+        <tr><td><code>φ(n)</code></td><td>Euler's totient: how many numbers from 1 to n share no factor with n</td><td><code>φ(3233)</code> = 3120</td></tr>
+        <tr><td><code>prime?(n)</code></td><td>whether n is prime (Miller-Rabin test)</td><td><code>prime?(561)</code>: no</td></tr>
+        <tr><td><code>factor(n)</code></td><td>split n into primes by trying divisors. Gives up on big numbers, which is the point of RSA</td><td><code>factor(3233)</code> = 53 × 61</td></tr>
+        <tr><td><code>ans</code></td><td>the previous answer</td><td><code>ans + 1</code></td></tr>
+      </table>
+    </details>
+    <ol id="nc-history" class="history" aria-label="Previous calculations"></ol>
 
     <h2>1. Make a key pair</h2>
     <p>A key pair comes from two primes. Pick a size and let the page choose them, or type your own and press "Make keys".</p>
@@ -115,23 +172,6 @@
     </div>
     <p id="unlock-error" hidden></p>
     <p id="unlock-out" hidden></p>
-
-    <h2>4. Number tools</h2>
-    <p>The operations RSA is built from, one at a time. Fill in the numbers a tool uses, then press it.</p>
-    <div class="fields three">
-      <label>a <textarea id="tool-a" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric">17</textarea></label>
-      <label>b <textarea id="tool-b" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric">2753</textarea></label>
-      <label>n <textarea id="tool-n" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric">3120</textarea></label>
-    </div>
-    <div class="tools">
-      <button data-tool="mod">a mod n</button>
-      <button data-tool="gcd">gcd(a, b)</button>
-      <button data-tool="inverse">inverse of a mod n</button>
-      <button data-tool="pow">a<sup>b</sup> mod n</button>
-      <button data-tool="prime">is a prime?</button>
-      <button data-tool="factor">factor a</button>
-    </div>
-    <p id="tool-out" class="tool-out" hidden></p>
 
     <hr>
     <p class="note">

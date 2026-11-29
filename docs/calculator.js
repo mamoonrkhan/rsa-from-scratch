@@ -189,9 +189,244 @@
     });
   }
 
+  // ---------------------------------------------------------------- the keypad calculator
+
+  // Whole-number arithmetic with no size limit, plus the number theory RSA uses.
+  //   + − × ÷   ( )   ^ (power)   mod   gcd(a, b)   lcm(a, b)   inv(a, n)   φ(n)   prime?(n)   factor(n)
+  // "a ^ b mod n" is worked out by repeated squaring, so it's fast even for huge numbers.
+
+  class CalcError extends Error {}
+
+  function tokenizeExpr(src) {
+    const s = String(src).replace(/[×*·]/g, '*').replace(/[÷/]/g, '/').replace(/[−–]/g, '-').replace(/%/g, ' mod ');
+    const toks = [];
+    let i = 0;
+    while (i < s.length) {
+      const c = s[i];
+      if (/\s/.test(c)) { i++; continue; }
+      if (/\d/.test(c)) {
+        let j = i;
+        while (j < s.length && /[\d_]/.test(s[j])) j++;
+        toks.push({ t: 'num', v: BigInt(s.slice(i, j).replace(/_/g, '')) });
+        i = j;
+        continue;
+      }
+      if (/[A-Za-zφ]/.test(c)) {
+        let j = i;
+        while (j < s.length && /[A-Za-z0-9φ?]/.test(s[j])) j++;
+        const word = s.slice(i, j).toLowerCase();
+        toks.push(word === 'mod' ? { t: 'op', v: 'mod' } : { t: 'name', v: word });
+        i = j;
+        continue;
+      }
+      if ('+-*/^(),'.includes(c)) { toks.push({ t: 'op', v: c }); i++; continue; }
+      throw new CalcError(`I don't understand "${c}".`);
+    }
+    return toks;
+  }
+
+  const FUNCTIONS = {
+    gcd: 'gcd', lcm: 'lcm', inv: 'inv', inverse: 'inv', 'φ': 'phi', phi: 'phi', totient: 'phi',
+    'prime?': 'prime', prime: 'prime', isprime: 'prime', factor: 'factor', factors: 'factor',
+  };
+
+  // Precedence, loosest first: + −, then × ÷ mod, then unary minus, then ^ (which groups to the right).
+  function parseExpr(src) {
+    const toks = tokenizeExpr(src);
+    if (!toks.length) throw new CalcError('Type a calculation first.');
+    let k = 0;
+    const peek = (v) => toks[k] && toks[k].t === 'op' && toks[k].v === v;
+    const what = (tok) => (!tok ? 'the end' : tok.t === 'num' ? tok.v.toString() : `"${tok.v}"`);
+    function expr() {
+      let a = term();
+      while (peek('+') || peek('-')) { const op = toks[k++].v; a = { k: 'bin', op, a, b: term() }; }
+      return a;
+    }
+    function term() {
+      let a = unary();
+      while (peek('*') || peek('/') || peek('mod')) { const op = toks[k++].v; a = { k: 'bin', op, a, b: unary() }; }
+      return a;
+    }
+    function unary() {
+      if (peek('-')) { k++; return { k: 'neg', a: unary() }; }
+      if (peek('+')) { k++; return unary(); }
+      return power();
+    }
+    function power() {
+      const a = atom();
+      if (peek('^')) { k++; return { k: 'bin', op: '^', a, b: unary() }; }
+      return a;
+    }
+    function atom() {
+      const tok = toks[k++];
+      if (!tok) throw new CalcError('The calculation stops too early. Is a number missing at the end?');
+      if (tok.t === 'num') return { k: 'num', v: tok.v };
+      if (tok.t === 'name') {
+        if (tok.v === 'ans') return { k: 'ans' };
+        const f = FUNCTIONS[tok.v];
+        if (!f) throw new CalcError(`"${tok.v}" isn't something this calculator knows. Try gcd, lcm, inv, φ, prime? or factor.`);
+        if (!peek('(')) throw new CalcError(`Put the numbers for ${tok.v} in brackets, like ${tok.v}(12, 18).`);
+        k++;
+        const args = [expr()];
+        while (peek(',')) { k++; args.push(expr()); }
+        if (!peek(')')) throw new CalcError(`Expected ")" after the numbers for ${tok.v}, but found ${what(toks[k])}.`);
+        k++;
+        return { k: 'call', f, name: tok.v, args };
+      }
+      if (tok.t === 'op' && tok.v === '(') {
+        const e = expr();
+        if (!peek(')')) throw new CalcError(`A bracket was opened but not closed (found ${what(toks[k])}).`);
+        k++;
+        return e;
+      }
+      throw new CalcError(`Expected a number but found ${what(tok)}.`);
+    }
+    const tree = expr();
+    if (k < toks.length) throw new CalcError(`Didn't expect ${what(toks[k])} there.`);
+    return tree;
+  }
+
+  const MAX_BITS = 1000000;  // about 300,000 digits: bigger than that, ask for "mod n"
+
+  // Splits n into primes by trial division. `progress` is called now and then so a page can update.
+  async function factorize(n, { limit = 10000000n, progress = null } = {}) {
+    if (n < 2n) throw new CalcError('Factoring needs a whole number of at least 2.');
+    const found = [];
+    let x = n, d = 2n, steps = 0;
+    while (d * d <= x) {
+      if (x % d === 0n) { found.push(d); x /= d; continue; }
+      d += d === 2n ? 1n : 2n;
+      if (d > limit) return { found, rest: x, complete: false, triedUpTo: limit };
+      if (++steps % 100000 === 0 && progress) await progress(d);
+    }
+    found.push(x);
+    return { found, rest: 1n, complete: true };
+  }
+
+  const groupPowers = (ps) => {
+    const counts = new Map();
+    for (const p of ps) counts.set(p, (counts.get(p) || 0) + 1);
+    return [...counts].map(([p, e]) => (e > 1 ? `${p}^${e}` : `${p}`)).join(' × ');
+  };
+
+  // Returns { value } for a number, or { text } for answers like factor() that aren't a single number.
+  // `notes` collects explanations worth showing, like a remainder that ÷ dropped.
+  async function evaluateExpr(src, { ans = null, progress = null } = {}) {
+    const tree = parseExpr(src);
+    const notes = [];
+    const onlyAtTop = (name) => { throw new CalcError(`${name}(...) gives an answer in words, so use it on its own, not inside a bigger calculation.`); };
+
+    async function num(t, top = false) {
+      switch (t.k) {
+        case 'num': return t.v;
+        case 'ans':
+          if (ans === null) throw new CalcError('"ans" means the previous answer, and there isn\'t one yet.');
+          return ans;
+        case 'neg': return -(await num(t.a));
+        case 'bin': {
+          if (t.op === 'mod' && t.a.k === 'bin' && t.a.op === '^') {  // a ^ b mod n, by repeated squaring
+            const [b, e, m] = [await num(t.a.a), await num(t.a.b), await num(t.b)];
+            if (m <= 0n) throw new CalcError('mod needs a positive number on its right.');
+            if (e < 0n) return modInverse(modPow(b, -e, m), m);
+            return modPow(b, e, m);
+          }
+          const a = await num(t.a), b = await num(t.b);
+          switch (t.op) {
+            case '+': return a + b;
+            case '-': return a - b;
+            case '*': return a * b;
+            case '/': {
+              if (b === 0n) throw new CalcError('You can\'t divide by 0.');
+              const q = a / b, r = a % b;
+              if (r !== 0n) notes.push(`${a} ÷ ${b} isn't a whole number. This calculator gives the whole part, ${q}, with remainder ${r}. Use mod to get the remainder.`);
+              return q;
+            }
+            case 'mod':
+              if (b <= 0n) throw new CalcError('mod needs a positive number on its right.');
+              return mod(a, b);
+            case '^': {
+              if (b < 0n) throw new CalcError('Negative powers aren\'t whole numbers. With "mod n" after them they are: try 3 ^ -1 mod 7.');
+              const bits = BigInt(bitLength(a < 0n ? -a : a)) * b;
+              if (bits > BigInt(MAX_BITS)) {
+                throw new CalcError(`That answer would have about ${(bits * 30103n / 100000n).toLocaleString('en-US')} digits. Add "mod n" to keep it small, like ${a} ^ ${b} mod 1000.`);
+              }
+              return a ** b;
+            }
+            default: throw new Error(t.op);
+          }
+        }
+        case 'call': {
+          const args = [];
+          for (const x of t.args) args.push(await num(x));
+          const need = (count) => {
+            if (args.length !== count) throw new CalcError(`${t.name} takes ${count} number${count === 1 ? '' : 's'}, like ${t.name}(${count === 1 ? '91' : '12, 18'}).`);
+          };
+          switch (t.f) {
+            case 'gcd':
+              if (args.length < 2) throw new CalcError('gcd needs at least two numbers, like gcd(12, 18).');
+              return args.reduce(gcd);
+            case 'lcm':
+              if (args.length < 2) throw new CalcError('lcm needs at least two numbers, like lcm(4, 6).');
+              return args.reduce((x, y) => (x === 0n || y === 0n ? 0n : (x < 0n ? -x : x) / gcd(x, y) * (y < 0n ? -y : y)));
+            case 'inv': {
+              need(2);
+              const [a, m] = args;
+              if (m <= 1n) throw new CalcError('inv(a, n) needs n bigger than 1.');
+              if (gcd(a, m) !== 1n) throw new CalcError(`${a} has no inverse mod ${m}, because they share the factor ${gcd(a, m)}.`);
+              const x = modInverse(a, m);
+              notes.push(`Check: ${a} × ${x} mod ${m} = 1.`);
+              return x;
+            }
+            case 'phi': {
+              need(1);
+              const [n] = args;
+              if (n < 1n) throw new CalcError('φ(n) needs n of at least 1.');
+              if (n === 1n) return 1n;
+              const f = await factorize(n, { progress });
+              if (!f.complete) throw new CalcError(`Working out φ(${n}) means factoring it, and that took too long. That's exactly why RSA keeps p and q secret.`);
+              let phi = n;
+              for (const p of new Set(f.found)) phi = (phi / p) * (p - 1n);
+              notes.push(`From ${n} = ${groupPowers(f.found)}.`);
+              return phi;
+            }
+            case 'prime': {
+              need(1);
+              if (!top) onlyAtTop(t.name);
+              const [n] = args;
+              if (n < 2n) return { text: `${n} is not prime.` };
+              if (!isProbablePrime(n)) {
+                const small = smallestFactor(n);
+                return { text: `${n} is not prime${small ? `: it divides by ${small}` : ''}.` };
+              }
+              return { text: `${n} is prime.` };
+            }
+            case 'factor': {
+              need(1);
+              if (!top) onlyAtTop(t.name);
+              const [n] = args;
+              if (n < 2n) throw new CalcError('factor needs a whole number of at least 2.');
+              if (isProbablePrime(n)) return { text: `${n} is prime, so it doesn't split any further.` };
+              const f = await factorize(n, { progress });
+              if (f.complete) return { text: `${n} = ${groupPowers(f.found)}` };
+              return { text: `Gave up after trying every divisor up to ${f.triedUpTo.toLocaleString('en-US')}.`
+                + (f.found.length ? ` So far: ${groupPowers(f.found)} × ${f.rest}.` : '')
+                + ` The rest might be two huge primes, and finding them this way would take far too long. That's what keeps RSA safe.` };
+            }
+            default: throw new Error(t.f);
+          }
+        }
+        default: throw new Error(t.k);
+      }
+    }
+
+    const result = await num(tree, true);
+    return typeof result === 'bigint' ? { value: result, notes } : { text: result.text, notes };
+  }
+
   const api = {
     mod, bitLength, gcd, extendedGcd, modInverse, modPow, isProbablePrime, randomPrime, makeKeys,
     bytesPerBlock, textToBlocks, blocksToText, lock, unlock, parseNumber, parseList,
+    CalcError, parseExpr, evaluateExpr, factorize,
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.RSACalc = api;
@@ -325,88 +560,88 @@
     }
   }
 
-  // ---- 4. number tools
-  let factorRun = 0;
-  async function tool(kind) {
-    const run = ++factorRun;
+  // ---- the keypad calculator
+  const nc = { ans: null, history: [], caret: null, run: 0 };
+  const expr = $('nc-expr');
+
+  // Insert text where the cursor was. Tapping a key doesn't focus the box, so phones don't pop up
+  // their own keyboard over the keypad.
+  function insert(text) {
+    const at = nc.caret === null ? expr.value.length : nc.caret;
+    expr.value = expr.value.slice(0, at) + text + expr.value.slice(at);
+    nc.caret = at + text.length;
+  }
+  const rememberCaret = () => { nc.caret = expr.selectionStart; };
+  expr.addEventListener('keyup', rememberCaret);
+  expr.addEventListener('click', rememberCaret);
+  expr.addEventListener('input', () => { rememberCaret(); $('nc-answer').classList.add('stale'); });
+
+  async function calculate() {
+    const src = expr.value.trim();
+    if (!src) return;
+    const run = ++nc.run;
+    $('nc-answer').classList.remove('stale', 'error');
+    $('nc-notes').textContent = '';
+    const slow = setTimeout(() => { if (run === nc.run) $('nc-answer').textContent = 'Working…'; }, 150);
     try {
-      const a = () => parseNumber($('tool-a').value, 'a');
-      const b = () => parseNumber($('tool-b').value, 'b');
-      const m = () => { const x = parseNumber($('tool-n').value, 'n'); if (x < 1n) throw new Error('n has to be at least 1.'); return x; };
-      let html;
-      switch (kind) {
-        case 'mod': {
-          const A = a(), N = m(), r = mod(A, N);
-          html = `${A} mod ${N} = <b>${r}</b><br><span class="note">${A} = ${(A - r) / N} × ${N} + ${r}: the remainder after dividing.</span>`;
-          break;
-        }
-        case 'gcd': {
-          const A = a(), B = b(), g = gcd(A, B);
-          html = `gcd(${A}, ${B}) = <b>${g}</b><br><span class="note">${g === 1n ? 'They share no factor.' : `Both divide evenly by ${g}.`}</span>`;
-          break;
-        }
-        case 'inverse': {
-          const A = a(), N = m(), x = modInverse(A, N);
-          html = `The inverse of ${A} mod ${N} is <b>${x}</b><br><span class="note">Check: ${A} × ${x} mod ${N} = ${mod(A * x, N)}. This is how RSA finds d from e.</span>`;
-          break;
-        }
-        case 'pow': {
-          const A = a(), B = b(), N = m();
-          html = `${A}<sup>${B}</sup> mod ${N} = <b>${modPow(A, B, N)}</b><br><span class="note">Done by repeated squaring (${bitLength(B)} squarings), the same trick RSA uses to lock and unlock.</span>`;
-          break;
-        }
-        case 'prime': {
-          const A = a();
-          if (A < 2n) { html = `${A} is not prime.`; break; }
-          const f = smallestFactor(A);
-          html = isProbablePrime(A)
-            ? `<b>${A} is prime.</b>${A >= 3317044064679887385961981n ? '<br><span class="note">For numbers this big the test is probabilistic, but the chance it\'s wrong is far smaller than winning the lottery every day for a year.</span>' : ''}`
-            : `<b>${A} is not prime.</b>${f ? ` It divides by ${f}.` : ' The test found that without finding a factor, which is why primality testing is so much faster than factoring.'}`;
-          break;
-        }
-        case 'factor': {
-          const A = a();
-          if (A < 2n) throw new Error('Pick a number of at least 2 to factor.');
-          show('tool-out', 'Trying divisors…');
-          const LIMIT = 50000000n;
-          let x = A, d = 2n;
-          const found = [];
-          const t0 = performance.now();
-          while (d * d <= x) {
-            if (x % d === 0n) { found.push(d); x /= d; continue; }
-            d += d === 2n ? 1n : 2n;
-            if (d > LIMIT) break;
-            if (d % 200001n === 0n) {
-              await pause();
-              if (run !== factorRun) return;
-              show('tool-out', `Trying divisors… up to ${d.toLocaleString('en-US')} so far`);
-            }
-          }
-          const secs = ((performance.now() - t0) / 1000).toFixed(1);
-          if (d > LIMIT && d * d <= x) {
-            html = `Gave up after trying every divisor up to ${LIMIT.toLocaleString('en-US')} (${secs} s).`
-              + (found.length ? ` Found so far: ${found.join(' × ')} × ${x}.` : '')
-              + `<br><span class="note">That's the point of RSA: the remaining ${digits(x)} number might be two huge primes, and trying divisors one by one would take far too long.</span>`;
-          } else {
-            found.push(x);
-            html = found.length === 1 ? `<b>${A} is prime</b>: nothing divides it (${secs} s).` : `${A} = <b>${found.join(' × ')}</b> <span class="note">(${secs} s)</span>`;
-          }
-          break;
-        }
-        default: return;
-      }
-      show('tool-out', html);
+      const r = await evaluateExpr(src, {
+        ans: nc.ans,
+        progress: async (d) => { await pause(); if (run === nc.run) $('nc-answer').textContent = `Working… tried divisors up to ${d.toLocaleString('en-US')}`; },
+      });
+      if (run !== nc.run) return;
+      const shown = r.value !== undefined ? r.value.toString() : r.text;
+      $('nc-answer').innerHTML = r.value !== undefined
+        ? `= ${esc(shown)}${shown.replace('-', '').length > 12 ? ` <span class="note">(${digits(r.value < 0n ? -r.value : r.value)})</span>` : ''}`
+        : esc(shown);
+      $('nc-notes').textContent = r.notes.join(' ');
+      if (r.value !== undefined) nc.ans = r.value;
+      nc.history.unshift({ src, shown, value: r.value });
+      nc.history = nc.history.slice(0, 12);
+      renderHistory();
+      track('event: number calculator used');
     } catch (err) {
-      show('tool-out', esc(err.message), 'error');
+      if (run !== nc.run) return;
+      if (!(err instanceof CalcError)) throw err;
+      $('nc-answer').textContent = err.message;
+      $('nc-answer').classList.add('error');
+    } finally {
+      clearTimeout(slow);
     }
   }
+
+  function renderHistory() {
+    $('nc-history').innerHTML = nc.history.map((h, i) =>
+      `<li><button data-h="${i}" title="Use this answer">${esc(h.src)} <span class="note">=</span> <b>${esc(h.shown.length > 60 ? h.shown.slice(0, 57) + '…' : h.shown)}</b></button></li>`).join('');
+  }
+  $('nc-history').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-h]');
+    if (!b) return;
+    const h = nc.history[Number(b.dataset.h)];
+    // A number answer is pasted in where the cursor is; an answer in words brings back its calculation.
+    if (h.value !== undefined) insert(h.value.toString());
+    else { expr.value = h.src; nc.caret = h.src.length; }
+  });
+
+  document.querySelectorAll('#numcalc button').forEach((b) => {
+    b.addEventListener('mousedown', (e) => e.preventDefault());  // keep the cursor where it was
+    b.addEventListener('click', () => {
+      if (b.dataset.ins) insert(b.dataset.ins);
+      else if (b.dataset.key === 'clear') { expr.value = ''; nc.caret = 0; $('nc-answer').textContent = ''; $('nc-notes').textContent = ''; }
+      else if (b.dataset.key === 'back') {
+        const at = nc.caret === null ? expr.value.length : nc.caret;
+        const before = expr.value.slice(0, at).replace(/(\s*(mod|ans|gcd\(|lcm\(|inv\(|φ\(|prime\?\(|factor\()\s*|\s*[^\s]\s*)$/, '');
+        expr.value = before + expr.value.slice(at);
+        nc.caret = before.length;
+      } else if (b.dataset.key === 'equals') calculate();
+    });
+  });
+  expr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); calculate(); } });
 
   // ---- wiring
   $('make-keys').addEventListener('click', makeFromFields);
   $('random-keys').addEventListener('click', randomKeys);
   $('lock-go').addEventListener('click', lockMessage);
   $('unlock-go').addEventListener('click', unlockMessage);
-  document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => tool(b.dataset.tool)));
   document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
     const field = $(b.dataset.copy);
     try { await navigator.clipboard.writeText(field.value); } catch (e) { field.select(); document.execCommand('copy'); }
