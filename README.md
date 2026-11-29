@@ -1,9 +1,10 @@
 # rsa-from-scratch
 
 RSA encryption built from the ground up, using nothing but the number theory from an
-intro discrete math course.
+intro discrete math course, plus a calculator for making your own keys and locking real messages.
 
-**[Try it in your browser: RSA by hand →](https://mamoonrkhan.github.io/rsa-from-scratch/)**
+**[Learn it: RSA by hand →](https://mamoonrkhan.github.io/rsa-from-scratch/)** ·
+**[Try it: RSA calculator →](https://mamoonrkhan.github.io/rsa-from-scratch/calculator.html)**
 
 [![RSA by hand worksheet](docs/screenshot.png)](https://mamoonrkhan.github.io/rsa-from-scratch/)
 
@@ -30,10 +31,14 @@ What's in the project:
 - a [web page](https://mamoonrkhan.github.io/rsa-from-scratch/) that walks through it with tiny numbers:
   an animated padlock story, a clock that explains "mod", and a story about passing a note in class while
   someone snoops
+- an [RSA calculator](https://mamoonrkhan.github.io/rsa-from-scratch/calculator.html) where you make your own
+  keys (from tiny to real 2048-bit ones), lock a message with someone's public key, unlock it with your private
+  key, and try each piece of the math on its own
 - examples of breaking RSA when it's set up carelessly
 - tests that check all of it
 
-If you only have five minutes, open the page and click through the note-passing story. The rest of this
+If you only have five minutes, open the page and click through the note-passing story. Then make a key pair in
+the calculator and lock a message to yourself. The rest of this
 README is the technical version.
 
 ### Words you'll see below
@@ -142,13 +147,33 @@ The page also shows a fifth problem: encrypting letter by letter means the same 
 always gives the same ciphertext. Real RSA prevents all of these by adding random
 padding to every message before encrypting.
 
+## The calculator
+
+[calculator.html](docs/calculator.html) runs entirely in the browser, using JavaScript's `BigInt` for exact
+arithmetic on numbers of any size. It has four parts:
+
+1. **Make a key pair** from primes you type in, or from random primes of a chosen size. Random primes are found
+   the same way the Python code does it: guess odd numbers and test them with Miller-Rabin. A 2048-bit key takes
+   well under a second.
+2. **Lock a message** with a public key. Text is turned into numbers using its UTF-8 bytes; if the message is
+   too long for one number below *n*, it's split into several.
+3. **Unlock** with the private key.
+4. **Number tools**: *a* mod *n*, gcd, modular inverse, *a<sup>b</sup>* mod *n*, a primality test, and
+   factoring by trial division (which gives up on big numbers, and that's the point).
+
+For a short message, the calculator produces exactly what the Python library does, and
+[tests/test_calculator.py](tests/test_calculator.py) checks that: it runs the calculator's math under Node and
+compares primality answers, arithmetic and keys against the Python code, and has each side unlock what the
+other locked.
+
 ## How I tested it
 
 Each hand-written function is checked against Python's built-in version (`math.gcd`,
 `pow`) on thousands of random inputs. The primality test is checked against a sieve for
 every number up to 20,000, plus Carmichael numbers, which fool simpler tests. RSA itself
 is tested by encrypting and decrypting every possible message for a small key, and
-random messages for 512 to 2048-bit keys.
+random messages for 512 to 2048-bit keys. The calculator's JavaScript is checked against all of this (Node
+needs to be installed for those tests; they're skipped otherwise).
 
 ## Please don't use this for real security
 

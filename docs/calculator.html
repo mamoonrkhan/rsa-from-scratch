@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RSA calculator: make keys, lock and unlock messages</title>
+  <meta name="description" content="A do-it-yourself RSA calculator. Make your own keys from any primes, lock and unlock real messages, and try the number theory one piece at a time.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <!-- Link previews (iMessage, Slack, Discord, LinkedIn, X, ...) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="rsa-from-scratch">
+  <meta property="og:title" content="RSA calculator">
+  <meta property="og:description" content="Make your own RSA keys, then lock and unlock real messages. Works with tiny numbers or real-size 2048-bit keys.">
+  <meta property="og:url" content="https://mamoonrkhan.github.io/rsa-from-scratch/calculator.html">
+  <meta property="og:image" content="https://mamoonrkhan.github.io/rsa-from-scratch/calculator-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The RSA calculator: a public key and private key made from two primes, and a message locked into numbers.">
+  <meta name="twitter:card" content="summary_large_image">
+  <script>
+    // Pick the color theme before the page draws, so it never flashes the wrong one:
+    // the reader's saved choice if there is one, otherwise their system setting.
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem('theme'); } catch (e) {}
+      var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="calculator.js"></script>
+  <!-- Visit counting with GoatCounter: no cookies, nothing that follows you across sites.
+       It skips local files and pages shown inside frames, so testing doesn't count. -->
+  <script data-goatcounter="https://mamoon.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+  <main>
+    <div class="title-row">
+      <h1>RSA calculator</h1>
+      <button id="theme-toggle" class="theme-toggle" type="button">☾ Dark</button>
+    </div>
+    <p class="sub">
+      Make your own keys, then lock and unlock real messages. New to RSA? Start with
+      <a href="./">RSA by hand</a>, which explains every step. Code is on
+      <a href="https://github.com/mamoonrkhan/rsa-from-scratch">GitHub</a>.
+    </p>
+    <p class="warn">
+      This is "textbook" RSA, for learning. Real systems add random padding before locking, so please don't
+      use this for real secrets. Everything runs in your browser; nothing you type is sent anywhere.
+    </p>
+
+    <h2>1. Make a key pair</h2>
+    <p class="plain">Two primes go in. A public key (the padlock) and a private key (the key) come out.</p>
+    <div class="inputs">
+      <label>Key size
+        <select id="bits">
+          <option value="16">16 bits (tiny, check it by hand)</option>
+          <option value="32">32 bits</option>
+          <option value="64" selected>64 bits</option>
+          <option value="128">128 bits</option>
+          <option value="256">256 bits</option>
+          <option value="512">512 bits</option>
+          <option value="1024">1024 bits</option>
+          <option value="2048">2048 bits (real-world size)</option>
+        </select>
+      </label>
+      <button id="random-keys" class="primary">Pick random primes</button>
+    </div>
+    <p class="note">Or type your own primes below and press "Make keys".</p>
+    <div class="fields">
+      <label>p <textarea id="p" rows="1" spellcheck="false" inputmode="numeric">61</textarea></label>
+      <label>q <textarea id="q" rows="1" spellcheck="false" inputmode="numeric">53</textarea></label>
+      <label>e <textarea id="e" rows="1" spellcheck="false" inputmode="numeric">17</textarea></label>
+    </div>
+    <p><button id="make-keys">Make keys</button></p>
+    <p id="key-error" hidden></p>
+    <div id="key-out" class="work wrap" hidden></div>
+
+    <h2>2. Lock a message</h2>
+    <p class="plain">Locking only needs the public key, so you can lock a message for anyone whose public key you have.</p>
+    <div class="fields">
+      <label>n <textarea id="lock-n" rows="1" spellcheck="false" inputmode="numeric"></textarea></label>
+      <label>e <textarea id="lock-e" rows="1" spellcheck="false" inputmode="numeric"></textarea></label>
+      <label>Message
+        <textarea id="lock-text" rows="2">meet at noon</textarea>
+      </label>
+    </div>
+    <div class="inputs">
+      <label>The message is
+        <select id="lock-mode"><option value="text">text</option><option value="number">a number</option></select>
+      </label>
+      <button id="lock-go" class="primary">Lock it</button>
+    </div>
+    <p id="lock-error" hidden></p>
+    <div id="lock-result" hidden>
+      <label class="stack">Locked numbers
+        <textarea id="lock-out" rows="2" readonly spellcheck="false"></textarea>
+      </label>
+      <p><button data-copy="lock-out">Copy</button></p>
+      <p id="lock-note" class="note" hidden></p>
+    </div>
+
+    <h2>3. Unlock a message</h2>
+    <p class="plain">Unlocking needs the private key. Without d, the numbers stay meaningless.</p>
+    <div class="fields">
+      <label>n <textarea id="unlock-n" rows="1" spellcheck="false" inputmode="numeric"></textarea></label>
+      <label>d <textarea id="unlock-d" rows="1" spellcheck="false" inputmode="numeric"></textarea></label>
+      <label>Locked numbers <textarea id="unlock-in" rows="2" spellcheck="false"></textarea></label>
+    </div>
+    <div class="inputs">
+      <label>It was
+        <select id="unlock-mode"><option value="text">text</option><option value="number">a number</option></select>
+      </label>
+      <button id="unlock-go" class="primary">Unlock it</button>
+    </div>
+    <p id="unlock-error" hidden></p>
+    <p id="unlock-out" hidden></p>
+
+    <h2>4. Number tools</h2>
+    <p class="plain">The pieces RSA is built from, one at a time. Fill in the numbers a tool needs, then press it.</p>
+    <div class="fields three">
+      <label>a <textarea id="tool-a" rows="1" spellcheck="false" inputmode="numeric">17</textarea></label>
+      <label>b <textarea id="tool-b" rows="1" spellcheck="false" inputmode="numeric">2753</textarea></label>
+      <label>n <textarea id="tool-n" rows="1" spellcheck="false" inputmode="numeric">3120</textarea></label>
+    </div>
+    <div class="tools">
+      <button data-tool="mod">a mod n</button>
+      <button data-tool="gcd">gcd(a, b)</button>
+      <button data-tool="inverse">inverse of a mod n</button>
+      <button data-tool="pow">a<sup>b</sup> mod n</button>
+      <button data-tool="prime">is a prime?</button>
+      <button data-tool="factor">factor a</button>
+    </div>
+    <p id="tool-out" class="tool-out" hidden></p>
+
+    <hr>
+    <p class="note">
+      Part of <a href="./">RSA by hand</a>. The math here matches the
+      <a href="https://github.com/mamoonrkhan/rsa-from-scratch">Python version</a>, and the tests check the two
+      against each other. Visits are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which
+      doesn't use cookies or follow you to other sites.
+    </p>
+  </main>
+
+  <script>
+    // The light/dark toggle. The starting theme is set by a small script in the page's <head>.
+    (function () {
+      'use strict';
+      const root = document.documentElement;
+      const button = document.getElementById('theme-toggle');
+      const system = window.matchMedia('(prefers-color-scheme: dark)');
+      const saved = () => { try { return localStorage.getItem('theme'); } catch (e) { return null; } };
+      function label() {
+        const dark = root.getAttribute('data-theme') === 'dark';
+        button.textContent = dark ? '☀ Light' : '☾ Dark';
+        button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+      }
+      button.addEventListener('click', () => {
+        const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem('theme', next); } catch (e) { /* private browsing: just don't remember */ }
+        label();
+      });
+      system.addEventListener('change', (e) => { if (!saved()) { root.setAttribute('data-theme', e.matches ? 'dark' : 'light'); label(); } });
+      label();
+    })();
+  </script>
+</body>
+</html>
