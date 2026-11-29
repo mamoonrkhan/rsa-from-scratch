@@ -68,9 +68,9 @@
       <button id="random-keys" class="primary">Pick random primes</button>
     </div>
     <div class="fields">
-      <label>p <textarea id="p" rows="1" spellcheck="false" inputmode="numeric">61</textarea></label>
-      <label>q <textarea id="q" rows="1" spellcheck="false" inputmode="numeric">53</textarea></label>
-      <label>e <textarea id="e" rows="1" spellcheck="false" inputmode="numeric">17</textarea></label>
+      <label>p <textarea id="p" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric">61</textarea></label>
+      <label>q <textarea id="q" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric">53</textarea></label>
+      <label>e <textarea id="e" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric">17</textarea></label>
     </div>
     <p><button id="make-keys">Make keys</button></p>
     <p id="key-error" hidden></p>
@@ -79,10 +79,10 @@
     <h2>2. Lock a message</h2>
     <p>Locking uses only the public key (n and e), so you can lock a message for anyone who has shared theirs.</p>
     <div class="fields">
-      <label>n <textarea id="lock-n" rows="1" spellcheck="false" inputmode="numeric"></textarea></label>
-      <label>e <textarea id="lock-e" rows="1" spellcheck="false" inputmode="numeric"></textarea></label>
+      <label>n <textarea id="lock-n" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric"></textarea></label>
+      <label>e <textarea id="lock-e" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric"></textarea></label>
       <label>Message
-        <textarea id="lock-text" rows="2">meet at noon</textarea>
+        <textarea id="lock-text" rows="2" autocomplete="off">meet at noon</textarea>
       </label>
     </div>
     <div class="inputs">
@@ -94,7 +94,7 @@
     <p id="lock-error" hidden></p>
     <div id="lock-result" hidden>
       <label class="stack">Locked numbers
-        <textarea id="lock-out" rows="2" readonly spellcheck="false"></textarea>
+        <textarea id="lock-out" rows="2" readonly autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
       </label>
       <p><button data-copy="lock-out">Copy</button></p>
       <p id="lock-note" class="note" hidden></p>
@@ -103,9 +103,9 @@
     <h2>3. Unlock a message</h2>
     <p>Unlocking needs the private key (n and d).</p>
     <div class="fields">
-      <label>n <textarea id="unlock-n" rows="1" spellcheck="false" inputmode="numeric"></textarea></label>
-      <label>d <textarea id="unlock-d" rows="1" spellcheck="false" inputmode="numeric"></textarea></label>
-      <label>Locked numbers <textarea id="unlock-in" rows="2" spellcheck="false"></textarea></label>
+      <label>n <textarea id="unlock-n" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric"></textarea></label>
+      <label>d <textarea id="unlock-d" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric"></textarea></label>
+      <label>Locked numbers <textarea id="unlock-in" rows="2" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea></label>
     </div>
     <div class="inputs">
       <label>It was
@@ -119,9 +119,9 @@
     <h2>4. Number tools</h2>
     <p>The operations RSA is built from, one at a time. Fill in the numbers a tool uses, then press it.</p>
     <div class="fields three">
-      <label>a <textarea id="tool-a" rows="1" spellcheck="false" inputmode="numeric">17</textarea></label>
-      <label>b <textarea id="tool-b" rows="1" spellcheck="false" inputmode="numeric">2753</textarea></label>
-      <label>n <textarea id="tool-n" rows="1" spellcheck="false" inputmode="numeric">3120</textarea></label>
+      <label>a <textarea id="tool-a" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric">17</textarea></label>
+      <label>b <textarea id="tool-b" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric">2753</textarea></label>
+      <label>n <textarea id="tool-n" rows="1" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" inputmode="numeric">3120</textarea></label>
     </div>
     <div class="tools">
       <button data-tool="mod">a mod n</button>
